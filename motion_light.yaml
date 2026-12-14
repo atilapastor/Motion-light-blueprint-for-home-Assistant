@@ -1,0 +1,394 @@
+blueprint:
+  name: Motion Light (timer, dimming, color, night mode)
+  description: >
+    Turns a light on when a motion sensor detects movement and turns it off
+    when there has been no motion for a set time (20 minutes by default). Every
+    new motion event resets the countdown. Optionally runs only when it is dark,
+    supports brightness, color temperature or RGB color, fade-in, dimming before
+    turning off, and a night light mode for a configurable time window. Works
+    with lights as well as plain switches and relays.
+  domain: automation
+  author: Atila_Pastor
+  input:
+    motion_sensor:
+      name: Motion sensor
+      description: >
+        The sensor that triggers the light. For the Sonoff SNZB-03P choose the
+        "Occupancy" entity, because the "Motion" entity in Home Assistant can get
+        stuck in the "detected" state.
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    light_target:
+      name: Lights (bulbs)
+      description: >
+        The lights to control (entities, devices or areas). They support
+        brightness, color, fade-in and dimming. Leave empty if you only use
+        switches.
+      default: {}
+      selector:
+        target:
+          entity:
+            domain: light
+    switch_target:
+      name: Switches (plugs, relays)
+      description: >
+        Switches that turn the light on (for example a Sonoff relay or a smart
+        plug). They can only be turned on and off, without brightness, color or
+        dimming. Leave empty if you only use lights. You can use both.
+      default: {}
+      selector:
+        target:
+          entity:
+            domain:
+              - switch
+              - input_boolean
+    switch_mode:
+      name: What the switch does
+      description: >
+        What happens with the switches selected above. Choose "Turn on only" if
+        the switch should turn on with motion but is turned off some other way
+        (for example manually or by its own timer). Choose "Turn off only" if you
+        turn it on manually and the sensor should only turn it off when there is
+        no motion. Does not affect lights.
+      default: both
+      selector:
+        select:
+          options:
+            - label: Turn on and off
+              value: both
+            - label: Turn on only
+              value: on_only
+            - label: Turn off only
+              value: off_only
+    no_motion_wait:
+      name: Turn off after (minutes)
+      description: How many minutes without motion before the light is turned off.
+      default: 20
+      selector:
+        number:
+          min: 1
+          max: 240
+          unit_of_measurement: min
+          mode: box
+    brightness:
+      name: Brightness (%)
+      description: Brightness of the light when it is turned on.
+      default: 100
+      selector:
+        number:
+          min: 1
+          max: 100
+          unit_of_measurement: "%"
+          mode: slider
+    only_when_dark:
+      name: Turn on only when it is dark
+      description: If enabled, the light only turns on between sunset and sunrise.
+      default: false
+      selector:
+        boolean:
+    light_sensor:
+      name: Light sensor (optional)
+      description: >
+        If you select a sensor, the light only turns on when the room is dark.
+        Works with sensors that report a number in lux as well as sensors that
+        only report "dim" / "bright" (for example the Sonoff SNZB-03P,
+        "Illumination" entity). Leave empty to skip this check.
+      default: ""
+      selector:
+        entity: {}
+    lux_threshold:
+      name: Light threshold (lx)
+      description: >
+        Only used for sensors that report a number in lux. The light only turns
+        on if the measured value is below this threshold. Ignored for sensors
+        that report "dim" / "bright".
+      default: 30
+      selector:
+        number:
+          min: 0
+          max: 1000
+          unit_of_measurement: lx
+          mode: box
+    color_mode:
+      name: Light color
+      description: >
+        How the color is set when the light turns on. "Do not change" keeps the
+        last setting of the light. Only works with lights that support the
+        selected option.
+      default: none
+      selector:
+        select:
+          options:
+            - label: Do not change
+              value: none
+            - label: Color temperature (warm/cool white)
+              value: temp
+            - label: RGB color
+              value: rgb
+    color_temp:
+      name: Color temperature (K)
+      description: >
+        Used when color temperature is selected. About 2700 K is warm white,
+        4000 K is neutral white and 6500 K is cool white.
+      default: 2700
+      selector:
+        number:
+          min: 2000
+          max: 6500
+          step: 100
+          unit_of_measurement: K
+          mode: slider
+    rgb_color:
+      name: RGB color
+      description: Used when RGB color is selected.
+      default: [255, 255, 255]
+      selector:
+        color_rgb:
+    fade_in_time:
+      name: Fade-in (seconds)
+      description: >
+        Number of seconds over which the light gradually brightens to the set
+        brightness. 0 disables the fade-in. Only works on lights that support
+        transitions.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 30
+          unit_of_measurement: s
+          mode: slider
+    dim_before_off:
+      name: Dim before turning off
+      description: >
+        If enabled, when the no-motion time expires the light is first dimmed and
+        only then turned off. New motion during that time restores the light to
+        full brightness.
+      default: false
+      selector:
+        boolean:
+    dim_brightness:
+      name: Dimming brightness (%)
+      description: The brightness the light is dimmed to before it turns off.
+      default: 20
+      selector:
+        number:
+          min: 1
+          max: 100
+          unit_of_measurement: "%"
+          mode: slider
+    dim_time:
+      name: Dimmed duration (seconds)
+      description: >
+        How many seconds the light stays dimmed before it turns off. This time is
+        added to the no-motion time.
+      default: 30
+      selector:
+        number:
+          min: 5
+          max: 600
+          unit_of_measurement: s
+          mode: box
+    night_enabled:
+      name: Night light
+      description: >
+        If enabled, during the configured time window the light turns on with
+        separate (night) brightness and color settings. Outside that window the
+        normal settings apply. The window may cross midnight.
+      default: false
+      selector:
+        boolean:
+    night_start:
+      name: Night light - start
+      description: The time from which the night light applies.
+      default: "00:00:00"
+      selector:
+        time:
+    night_end:
+      name: Night light - end
+      description: The time until which the night light applies.
+      default: "06:00:00"
+      selector:
+        time:
+    night_brightness:
+      name: Night light - brightness (%)
+      description: Brightness of the light during the night period.
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 100
+          unit_of_measurement: "%"
+          mode: slider
+    night_color_mode:
+      name: Night light - color
+      description: How the color is set during the night period.
+      default: same
+      selector:
+        select:
+          options:
+            - label: Same as daytime
+              value: same
+            - label: Color temperature (warm/cool white)
+              value: temp
+            - label: RGB color
+              value: rgb
+    night_color_temp:
+      name: Night light - color temperature (K)
+      description: Used when color temperature is selected for the night period.
+      default: 2200
+      selector:
+        number:
+          min: 2000
+          max: 6500
+          step: 100
+          unit_of_measurement: K
+          mode: slider
+    night_rgb:
+      name: Night light - RGB color
+      description: Used when RGB color is selected for the night period.
+      default: [255, 140, 40]
+      selector:
+        color_rgb:
+
+mode: restart
+max_exceeded: silent
+
+variables:
+  light_t: !input light_target
+  switch_t: !input switch_target
+  has_light: "{{ (light_t | length) > 0 }}"
+  has_switch: "{{ (switch_t | length) > 0 }}"
+  switch_mode: !input switch_mode
+  only_when_dark: !input only_when_dark
+  light_sensor: !input light_sensor
+  lux_threshold: !input lux_threshold
+  color_mode: !input color_mode
+  dim_before_off: !input dim_before_off
+  day_brightness: !input brightness
+  day_color_temp: !input color_temp
+  day_rgb: !input rgb_color
+  dim_brightness: !input dim_brightness
+  night_enabled: !input night_enabled
+  night_start: !input night_start
+  night_end: !input night_end
+  night_brightness: !input night_brightness
+  night_color_mode: !input night_color_mode
+  night_color_temp: !input night_color_temp
+  night_rgb: !input night_rgb
+  is_night: >
+    {% set n = now().strftime('%H:%M:%S') %}
+    {{ night_enabled and (
+         (night_start <= night_end and night_start <= n < night_end) or
+         (night_start > night_end and (n >= night_start or n < night_end))
+       ) }}
+  eff_brightness: "{{ night_brightness if is_night else day_brightness }}"
+  eff_color_mode: >
+    {{ color_mode if (not is_night or night_color_mode == 'same') else night_color_mode }}
+  eff_color_temp: >
+    {{ night_color_temp if (is_night and night_color_mode == 'temp') else day_color_temp }}
+  eff_rgb: >
+    {{ night_rgb if (is_night and night_color_mode == 'rgb') else day_rgb }}
+  eff_dim_brightness: >
+    {{ ([dim_brightness, night_brightness] | min) if is_night else dim_brightness }}
+
+triggers:
+  - trigger: state
+    entity_id: !input motion_sensor
+    to: "on"
+    id: motion
+  - trigger: state
+    entity_id: !input motion_sensor
+    to: "off"
+    for:
+      minutes: !input no_motion_wait
+    id: no_motion
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: motion
+          - condition: template
+            value_template: >
+              {{ not only_when_dark or is_state('sun.sun', 'below_horizon') }}
+          - condition: template
+            value_template: >
+              {% if light_sensor == '' %}
+                true
+              {% else %}
+                {% set s = states(light_sensor) %}
+                {% if s in ['unknown', 'unavailable'] %}
+                  true
+                {% elif s | float(none) is not none %}
+                  {{ s | float < lux_threshold }}
+                {% else %}
+                  {{ s | lower in ['dim', 'dark', 'off'] }}
+                {% endif %}
+              {% endif %}
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ has_light }}"
+            then:
+              - choose:
+                  - conditions:
+                      - condition: template
+                        value_template: "{{ eff_color_mode == 'temp' }}"
+                    sequence:
+                      - action: light.turn_on
+                        target: !input light_target
+                        data:
+                          brightness_pct: "{{ eff_brightness }}"
+                          color_temp_kelvin: "{{ eff_color_temp }}"
+                          transition: !input fade_in_time
+                  - conditions:
+                      - condition: template
+                        value_template: "{{ eff_color_mode == 'rgb' }}"
+                    sequence:
+                      - action: light.turn_on
+                        target: !input light_target
+                        data:
+                          brightness_pct: "{{ eff_brightness }}"
+                          rgb_color: "{{ eff_rgb }}"
+                          transition: !input fade_in_time
+                default:
+                  - action: light.turn_on
+                    target: !input light_target
+                    data:
+                      brightness_pct: "{{ eff_brightness }}"
+                      transition: !input fade_in_time
+          - if:
+              - condition: template
+                value_template: "{{ has_switch and switch_mode in ['both', 'on_only'] }}"
+            then:
+              - action: homeassistant.turn_on
+                target: !input switch_target
+      - conditions:
+          - condition: trigger
+            id: no_motion
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ dim_before_off and has_light }}"
+            then:
+              - action: light.turn_on
+                target: !input light_target
+                data:
+                  brightness_pct: "{{ eff_dim_brightness }}"
+                  transition: 2
+              - delay:
+                  seconds: !input dim_time
+          - if:
+              - condition: template
+                value_template: "{{ has_light }}"
+            then:
+              - action: light.turn_off
+                target: !input light_target
+          - if:
+              - condition: template
+                value_template: "{{ has_switch and switch_mode in ['both', 'off_only'] }}"
+            then:
+              - action: homeassistant.turn_off
+                target: !input switch_target
