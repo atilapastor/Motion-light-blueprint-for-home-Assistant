@@ -8,6 +8,7 @@ blueprint:
     turning off, and a night light mode for a configurable time window. Works
     with lights as well as plain switches and relays.
   domain: automation
+  source_url: https://github.com/atilapastor/Motion-light-blueprint-for-home-Assistant/blob/main/motion_light.yaml
   author: Atila_Pastor
   input:
     motion_sensor:
